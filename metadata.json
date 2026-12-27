@@ -1,0 +1,8 @@
+{
+  "name": "Lego Star Wars III",
+  "description": "ARM64 PSP launcher khusus Lego Star Wars III: The Clone Wars",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

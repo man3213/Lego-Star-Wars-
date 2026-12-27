@@ -1,0 +1,34 @@
+<resources>
+    <string name="app_name">Lego Star Wars III</string>
+    <string name="app_subtitle">The Clone Wars • ARM64 PSP</string>
+    <string name="tab_games">Misi</string>
+    <string name="tab_graphics">Grafik</string>
+    <string name="tab_drivers">Driver</string>
+    <string name="tab_gamepad">Gamepad</string>
+    <string name="action_add_game">Pilih ISO / CSO Star Wars III</string>
+    <string name="action_play">LUNCUR</string>
+    <string name="action_cancel">Batal</string>
+    <string name="action_delete">Hapus</string>
+    <string name="action_resume">Lanjut Misi</string>
+    <string name="action_exit_launcher">Keluar ke Hangar</string>
+    <string name="action_save_state">Simpan</string>
+    <string name="action_load_state">Muat</string>
+    <string name="action_save_and_exit">Simpan &amp; Keluar</string>
+    <string name="action_reset_game">Reset Misi</string>
+    <string name="save_section_title">Holocron Save &amp; Slot</string>
+    <string name="save_settings_title">Pengaturan Save Game</string>
+    <string name="save_auto_exit_label">Auto-Save saat keluar / pindah aplikasi</string>
+    <string name="save_auto_load_label">Muat progres terakhir saat masuk game</string>
+    <string name="save_memcard_hint">Save bawaan game (Memory Card PSP) tersimpan otomatis di folder PSP/SAVEDATA.</string>
+    <string name="save_slot_empty">Kosong — belum ada data tersimpan</string>
+    <string name="cd_delete_slot">Hapus slot save</string>
+    <string name="action_import_driver">Import Custom Driver (.zip / .adpkg)</string>
+    <string name="empty_games_title">File Clone Wars Belum Dimuat</string>
+    <string name="empty_games_desc">Hangar khusus ini hanya menerima file LEGO Star Wars III: The Clone Wars PSP (ULUS-10531 / ULES-01446). Game lain otomatis diblokir.</string>
+    <string name="engine_missing_title">Core PPSSPP Belum Terpasang di Build Ini</string>
+    <string name="engine_missing_desc">Push proyek ini ke GitHub agar GitHub Actions otomatis mengunduh libppsspp_libretro.so (arm64-v8a), aset PPSSPP.zip, dan merakit libretrobridge.so menjadi APK siap main.</string>
+    <string name="cd_app_logo">Logo Lego Star Wars III</string>
+    <string name="cd_game_cover">Cover game LEGO Star Wars III</string>
+    <string name="cd_background">Latar galaksi The Clone Wars</string>
+    <string name="cd_menu">Menu emulasi</string>
+</resources>
