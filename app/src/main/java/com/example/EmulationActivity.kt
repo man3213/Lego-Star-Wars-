@@ -63,6 +63,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.example.data.DeviceProfileDetector
+import com.example.data.GraphicsSettings
 import com.example.data.LauncherRepository
 import com.example.data.LegoStarWars3Check
 import com.example.data.LegoStarWars3Validator
@@ -118,6 +119,7 @@ class EmulationActivity : ComponentActivity() {
     private var engineRunning = false
     private lateinit var repo: LauncherRepository
     private var activeGameName: String = "game.iso"
+    private var activeTargetFps: Int = GraphicsSettings.NATIVE_SYSTEM_FPS
     @Volatile private var coreReadyForSaves = false
     @Volatile private var framesRendered = 0
     @Volatile private var pendingAutoLoadDone = false
@@ -137,7 +139,10 @@ class EmulationActivity : ComponentActivity() {
         val gameName = intent.getStringExtra(EXTRA_GAME_NAME) ?: "game.iso"
         val gameTitle = intent.getStringExtra(EXTRA_GAME_TITLE) ?: "PSP Game"
         val resolution = intent.getStringExtra(EXTRA_RESOLUTION) ?: "480x272"
-        val frameskip = intent.getStringExtra(EXTRA_FRAMESKIP) ?: "auto"
+        val frameskip = intent.getStringExtra(EXTRA_FRAMESKIP) ?: "0"
+        val targetFps = intent.getIntExtra(EXTRA_TARGET_FPS, GraphicsSettings.NATIVE_SYSTEM_FPS)
+            .let { if (it == 0 || it == 30) it else GraphicsSettings.NATIVE_SYSTEM_FPS }
+        activeTargetFps = targetFps
         val aspectMode = intent.getIntExtra(EXTRA_ASPECT_MODE, 0)
         val renderingMode = intent.getStringExtra(EXTRA_RENDERING_MODE) ?: "Buffered rendering"
         val linearFilter = intent.getBooleanExtra(EXTRA_LINEAR_FILTER, true)
@@ -195,19 +200,23 @@ class EmulationActivity : ComponentActivity() {
                     linearFilter = linearFilter
                 )
                 val isAutoFs = frameskip == "auto"
-                val parsedBaseFs = if (isAutoFs) 2 else (frameskip.toIntOrNull() ?: 2).coerceIn(0, 4)
+                val parsedBaseFs = if (isAutoFs) 0 else (frameskip.toIntOrNull() ?: 0).coerceIn(0, 4)
                 val gameSizeBytes = File(gamePath).length()
                 val safeCacheIso = cacheIsoInRam &&
                     deviceProfile.totalRamGb >= 5.0f &&
                     gameSizeBytes in 1L..(1400L * 1024L * 1024L)
 
-                LibretroNative.setAutoFrameskipConfig(parsedBaseFs, isAutoFs || frameskip != "0")
+                // Lock system game FPS to LEGO Star Wars III PSP native 30 FPS (29.970 Hz)
+                LibretroNative.setTargetFps(targetFps)
+                LibretroNative.setAutoFrameskipConfig(parsedBaseFs, isAutoFs)
                 LibretroNative.setCoreVar("ppsspp_cpu_core", "jit")
                 LibretroNative.setCoreVar("ppsspp_locked_cpu_speed", "off")
                 LibretroNative.setCoreVar("ppsspp_software_rendering", "disabled")
                 LibretroNative.setCoreVar("ppsspp_hardware_tessellation", "disabled")
                 LibretroNative.setCoreVar("ppsspp_texture_deposterize", "disabled")
                 LibretroNative.setCoreVar("ppsspp_force_lag_sync", "disabled")
+                LibretroNative.setCoreVar("ppsspp_force_max_fps", "disabled")
+                LibretroNative.setCoreVar("ppsspp_frame_duplication", "disabled")
                 LibretroNative.setCoreVar("ppsspp_disable_range_culling", "disabled")
                 LibretroNative.setCoreVar("ppsspp_audio_latency", "low")
                 LibretroNative.setCoreVar(
@@ -216,8 +225,8 @@ class EmulationActivity : ComponentActivity() {
                 )
                 LibretroNative.setCoreVar("ppsspp_internal_resolution", resolution)
                 LibretroNative.setCoreVar("ppsspp_frameskiptype", "number of frames")
-                LibretroNative.setCoreVar("ppsspp_frameskip", parsedBaseFs.toString())
-                LibretroNative.setCoreVar("ppsspp_auto_frameskip", if (isAutoFs || frameskip != "0") "enabled" else "disabled")
+                LibretroNative.setCoreVar("ppsspp_frameskip", if (parsedBaseFs == 0) "off" else parsedBaseFs.toString())
+                LibretroNative.setCoreVar("ppsspp_auto_frameskip", if (isAutoFs) "enabled" else "disabled")
                 LibretroNative.setCoreVar("ppsspp_io_timing_method", "fast")
                 LibretroNative.setCoreVar("ppsspp_separate_io_thread", "enabled")
                 LibretroNative.setCoreVar("ppsspp_cache_iso", if (safeCacheIso) "enabled" else "disabled")
@@ -717,8 +726,11 @@ class EmulationActivity : ComponentActivity() {
     private fun applySurfaceFrameRate(holder: SurfaceHolder) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             try {
+                // Report LEGO Star Wars III's true native 30 FPS source rate to SurfaceFlinger
+                // so 60 Hz / 120 Hz LTPO panels pace frames as exact integer multiples without 2x judder.
+                val sourceFps = if (activeTargetFps == 30) 30f else 60f
                 holder.surface.setFrameRate(
-                    60f,
+                    sourceFps,
                     Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE
                 )
             } catch (_: Throwable) {}

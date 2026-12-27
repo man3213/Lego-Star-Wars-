@@ -316,7 +316,7 @@ fun GamesTab(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "Audio Anti-Gremesek • Lock 1.00× • Low-Delay",
+                            text = "Audio Anti-Gremesek • 30 FPS Asli • Lock 1.00×",
                             style = MaterialTheme.typography.bodySmall,
                             color = HoloTextSecondary,
                             fontWeight = FontWeight.SemiBold,
@@ -324,7 +324,7 @@ fun GamesTab(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    StatusPill(label = "60 Hz", color = YodaEmerald)
+                    StatusPill(label = "30 FPS", color = YodaEmerald)
                 }
             }
         }
@@ -468,7 +468,7 @@ private fun StarWarsHeroBanner(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 StatusPill(label = "LOCKED • PSP", color = JediCyan)
-                StatusPill(label = "1.00×", color = YodaEmerald)
+                StatusPill(label = "30 FPS • 1.00×", color = YodaEmerald)
             }
 
             // Bottom action overlay
@@ -833,17 +833,36 @@ fun GraphicsTab(
 
         item {
             SettingSectionCard(
-                title = "Kunci Kecepatan 1.00× & Audio Low-Delay",
-                subtitle = "Clock emulasi dikunci tepat ke AV core PSP (1.000×) agar tidak ngebut 2x atau lambat. Resampler presisi & crossfade 4 ms mencegah suara gremesek.",
+                title = "FPS Sistem Game (30 FPS Asli PSP)",
+                subtitle = "LEGO Star Wars III: The Clone Wars PSP berjalan native di 30 FPS (29.970 Hz). Mode ini mengunci clock game berbasis audio agar pergerakan normal 1.00× (tidak terasa 2×) dan suara bebas gremesek.",
                 accentColor = YodaEmerald
             ) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    StatusPill(label = "SPEED 1.00× LOCK", color = YodaEmerald)
-                    StatusPill(label = "ANTI-GREMESEK", color = JediCyan)
-                    StatusPill(label = "LOW DELAY ~42ms", color = StatusInfo)
+                    listOf(
+                        30 to "30 FPS Asli (Rekomendasi)",
+                        0 to "Auto Audio-Clock 1.00×"
+                    ).forEach { (fps, label) ->
+                        FilterChip(
+                            selected = settings.targetFps == fps,
+                            onClick = { onSave(settings.copy(targetFps = fps)) },
+                            label = { Text(label) },
+                            shape = HoloBadgeShape,
+                            colors = chipColors,
+                            modifier = Modifier.testTag("fps_mode_chip_$fps")
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    StatusPill(label = "NATIVE 29.97 FPS", color = YodaEmerald)
+                    StatusPill(label = "ANTI-2× SPEED", color = JediCyan)
+                    StatusPill(label = "ANTI-GREMESEK", color = StatusInfo)
                 }
             }
         }

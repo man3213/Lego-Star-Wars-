@@ -131,7 +131,7 @@ class LauncherViewModel(private val repo: LauncherRepository) : ViewModel() {
             "battery" -> current.copy(
                 resolution = "480x272",
                 frameskip = "auto",
-                targetFps = 0,
+                targetFps = GraphicsSettings.NATIVE_SYSTEM_FPS,
                 renderingMode = "Skip buffer effects",
                 linearFilter = false,
                 hardwareTransform = true,
@@ -145,8 +145,8 @@ class LauncherViewModel(private val repo: LauncherRepository) : ViewModel() {
             )
             "sharp" -> current.copy(
                 resolution = "960x544",
-                frameskip = "auto",
-                targetFps = 0,
+                frameskip = "0",
+                targetFps = GraphicsSettings.NATIVE_SYSTEM_FPS,
                 renderingMode = "Buffered rendering",
                 linearFilter = true,
                 hardwareTransform = true,
@@ -160,8 +160,8 @@ class LauncherViewModel(private val repo: LauncherRepository) : ViewModel() {
             )
             else -> current.copy( // balanced (Advan X1 / Helio G100 / Mali-G57 optimal)
                 resolution = "480x272",
-                frameskip = "auto",
-                targetFps = 0,
+                frameskip = "0",
+                targetFps = GraphicsSettings.NATIVE_SYSTEM_FPS,
                 renderingMode = "Buffered rendering",
                 linearFilter = true,
                 hardwareTransform = true,
@@ -176,9 +176,9 @@ class LauncherViewModel(private val repo: LauncherRepository) : ViewModel() {
         }
         saveSettings(updated)
         val label = when (preset) {
-            "battery" -> "Preset Hemat (1.00× Lock • Anti-Gremesek) diterapkan"
-            "sharp" -> "Preset Tajam (2x HD • 1.00× Lock) diterapkan"
-            else -> "Preset Optimal Lancar (1.00× Lock • Low-Delay) diterapkan"
+            "battery" -> "Preset Hemat (30 FPS Asli • Anti-Gremesek) diterapkan"
+            "sharp" -> "Preset Tajam (2x HD • 30 FPS Asli) diterapkan"
+            else -> "Preset Optimal Lancar (30 FPS Asli • 1.00×) diterapkan"
         }
         _uiState.update { it.copy(statusMessage = label) }
     }

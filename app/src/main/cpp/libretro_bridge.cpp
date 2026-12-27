@@ -424,8 +424,10 @@ namespace {
     std::atomic<int> g_fbo_max_w{480};
     std::atomic<int> g_fbo_max_h{272};
     std::atomic<bool> g_auto_config_dirty{true};
-    std::atomic<int> g_base_frameskip{2};
-    std::atomic<bool> g_base_auto_fs{true};
+    std::atomic<int> g_base_frameskip{0};
+    std::atomic<bool> g_base_auto_fs{false};
+    std::atomic<int> g_target_fps{30};            // LEGO Star Wars III PSP native: 30 FPS (29.970 Hz)
+    std::atomic<int64_t> g_run_audio_frames{0};   // Ground-truth audio frames produced during last retro_run()
 
     int g_screen_w = 1280, g_screen_h = 720;
     int g_active_fbo_w = 480, g_active_fbo_h = 272;
@@ -452,18 +454,23 @@ namespace {
     bool g_last_flip_y = true;
     bool g_presented_this_call = false;
 
-    // Strict monotonic 1.00x PSP hardware VBlank clock (synced to core av.timing.fps; default 59.94 Hz).
-    // Phone display/touch runs smoothly at 60 Hz while game logic never exceeds or drops from 1.00x speed.
-    constexpr int64_t PSP_DEFAULT_TICK_NS = 16683350LL;
-    constexpr int64_t PSP_JITTER_NS       =  1000000LL;
-    constexpr int64_t PSP_MAX_LAG_NS      = 33366700LL;
-    std::atomic<int64_t> g_emu_tick_ns{PSP_DEFAULT_TICK_NS};
+    // Strict monotonic 1.00x PSP hardware clock.
+    // LEGO Star Wars III: The Clone Wars (ULUS-10531 / ULES-01446) runs natively at 29.970 FPS (30 FPS).
+    // Runtime pacing derives exact elapsed game time from emitted PCM audio frames so gameplay can
+    // never drift to 2x speed or 0.5x slow motion regardless of libppsspp_libretro build behavior.
+    constexpr int64_t PSP_DEFAULT_TICK_NS = 16683350LL; // 59.940 Hz VBlank
+    constexpr int64_t PSP_30FPS_TICK_NS   = 33366700LL; // 29.970 Hz native LEGO Star Wars III FPS
+    constexpr int64_t PSP_JITTER_NS       =  1000000LL; // 1.0 ms tolerance
+    constexpr int64_t PSP_MIN_STEP_NS     =  4000000LL; // 4.0 ms lower clamp for partial audio batches
+    constexpr int64_t PSP_MAX_STEP_NS     = 66733400LL; // 66.7 ms upper clamp (~2 frames @ 30 FPS)
+    constexpr int64_t PSP_MAX_LAG_NS      = 66733400LL; // Prevent fast-forward catch-up burst after stall
+    std::atomic<int64_t> g_emu_tick_ns{PSP_30FPS_TICK_NS};
     bool g_clock_ready = false;
     std::chrono::steady_clock::time_point g_next_tick_time{};
     std::chrono::steady_clock::time_point g_last_draw_call{};
     std::chrono::steady_clock::time_point g_last_gov_change{};
-    double g_run_ms_ema = 10.0;
-    int g_gov_frameskip = 2;
+    double g_run_ms_ema = 12.0;
+    int g_gov_frameskip = 0;
 
     void reset_core_symbols() {
         p_retro_init = nullptr;
@@ -628,17 +635,20 @@ namespace {
     }
 
     void apply_auto_native_vars_locked() {
-        // LEGO Star Wars III: The Clone Wars PSP runs on the 59.94 Hz VBlank clock.
-        // Auto-frameskip keeps real-time 1.00x speed with smooth input & crackle-free audio.
+        // LEGO Star Wars III: The Clone Wars PSP runs natively at 30 FPS (29.970 Hz).
+        // Do NOT force frameskip when user selects Off (0) so movement stays natural 1.00x.
         bool autoOn = g_base_auto_fs.load(std::memory_order_relaxed);
         int baseFs = g_base_frameskip.load(std::memory_order_relaxed);
-        int effFs = autoOn ? std::max(1, baseFs) : baseFs;
+        int effFs = (baseFs < 0) ? 0 : (baseFs > 4 ? 4 : baseFs);
         g_gov_frameskip = effFs;
         set_core_var_resolved_locked("ppsspp_frameskiptype", "number of frames");
-        set_core_var_resolved_locked("ppsspp_frameskip", std::to_string(effFs));
+        set_core_var_resolved_locked("ppsspp_frameskip", effFs == 0 ? "off" : std::to_string(effFs));
         set_core_var_resolved_locked("ppsspp_auto_frameskip", autoOn ? "enabled" : "disabled");
+        set_core_var_resolved_locked("ppsspp_frame_duplication", "disabled");
+        set_core_var_resolved_locked("ppsspp_force_max_fps", "disabled");
         g_last_gov_change = std::chrono::steady_clock::now();
-        LOGI("Auto native lock applied: max_frameskip=%d auto=%d", effFs, autoOn ? 1 : 0);
+        LOGI("Native 30FPS lock applied: targetFps=%d frameskip=%d auto=%d",
+             g_target_fps.load(std::memory_order_relaxed), effFs, autoOn ? 1 : 0);
     }
 
     GLuint compile_shader(GLenum type, const char *src) {
@@ -961,12 +971,14 @@ namespace {
 
     void audio_sample_cb(int16_t left, int16_t right) {
         if (g_paused.load(std::memory_order_relaxed)) return;
+        g_run_audio_frames.fetch_add(1, std::memory_order_relaxed);
         int16_t buf[2] = {left, right};
         ring_push(buf, 1);
     }
 
     size_t audio_batch_cb(const int16_t *data, size_t frames) {
         if (!data || frames == 0 || g_paused.load(std::memory_order_relaxed)) return frames;
+        g_run_audio_frames.fetch_add((int64_t)frames, std::memory_order_relaxed);
         ring_push(data, frames);
         return frames;
     }
@@ -1058,6 +1070,15 @@ RETRO_JNI(void, setAutoFrameskipConfig)(JNIEnv*, jobject, jint maxFrameskip, jbo
     g_auto_config_dirty.store(true, std::memory_order_release);
 }
 
+RETRO_JNI(void, setTargetFps)(JNIEnv*, jobject, jint fps) {
+    // 30 = LEGO Star Wars III native 29.970 FPS; 0 = auto audio-clock lock (defaults fallback to 29.970 FPS)
+    int safeFps = (fps == 0 || fps == 30) ? fps : 30;
+    g_target_fps.store(safeFps, std::memory_order_relaxed);
+    g_emu_tick_ns.store(PSP_30FPS_TICK_NS, std::memory_order_relaxed);
+    g_clock_ready = false;
+    LOGI("Target system FPS configured: %d (fallback tick=%lldns)", safeFps, (long long)PSP_30FPS_TICK_NS);
+}
+
 RETRO_JNI(void, setCoreVar)(JNIEnv *env, jobject, jstring key, jstring value) {
     std::lock_guard<std::mutex> lock(g_mutex);
     std::string k = jstring_to_std(env, key);
@@ -1142,19 +1163,25 @@ RETRO_JNI(jboolean, onSurfaceCreated)(JNIEnv*, jobject) {
     }
 
     double sampleRate = 44100.0;
-    int64_t tickNs = PSP_DEFAULT_TICK_NS;
+    int64_t avTickNs = PSP_DEFAULT_TICK_NS;
     if (p_retro_get_system_av_info) {
         struct retro_system_av_info av = {};
         p_retro_get_system_av_info(&av);
         if (av.timing.sample_rate > 8000.0) sampleRate = av.timing.sample_rate;
-        if (av.timing.fps >= 50.0 && av.timing.fps <= 65.0) {
-            tickNs = (int64_t)std::llround(1000000000.0 / av.timing.fps);
+        if (av.timing.fps >= 25.0 && av.timing.fps <= 65.0) {
+            avTickNs = (int64_t)std::llround(1000000000.0 / av.timing.fps);
         }
-        LOGI("AV info: %ux%u @ %.3f FPS (tick=%lldns), audio %.1f Hz",
+        LOGI("AV info: %ux%u @ %.3f FPS (avTick=%lldns), audio %.1f Hz, targetSystemFps=%d",
              av.geometry.base_width, av.geometry.base_height,
-             av.timing.fps, (long long)tickNs, sampleRate);
+             av.timing.fps, (long long)avTickNs, sampleRate,
+             g_target_fps.load(std::memory_order_relaxed));
     }
-    g_emu_tick_ns.store(tickNs, std::memory_order_relaxed);
+    // LEGO Star Wars III PSP native rate is 30 FPS (29.970 Hz).
+    // Fallback tick uses 33.367 ms (29.970 FPS) when audio batch is empty, never forcing 2x speed.
+    int targetFps = g_target_fps.load(std::memory_order_relaxed);
+    int64_t fallbackTickNs = (targetFps == 30) ? PSP_30FPS_TICK_NS : std::max(PSP_30FPS_TICK_NS, avTickNs);
+    g_emu_tick_ns.store(fallbackTickNs, std::memory_order_relaxed);
+    g_run_audio_frames.store(0, std::memory_order_relaxed);
     init_audio(sampleRate);
 
     if (g_hw_render.context_reset) {
@@ -1199,9 +1226,9 @@ RETRO_JNI(void, onDrawFrame)(JNIEnv*, jobject) {
         g_last_draw_call = now;
     }
 
-    const int64_t tickNs = g_emu_tick_ns.load(std::memory_order_relaxed);
-    // Strict real-time 1.00x monotonic lock (exact AV core clock).
-    // Mathematically prevents fast-forward or slow-mo drift on 60/90/120/144Hz displays.
+    // Strict real-time 1.00x monotonic lock (ground-truth audio clock + 29.970 FPS native fallback).
+    // Mathematically prevents 2x double-speed on 30 FPS games (like LEGO Star Wars III PSP) and
+    // prevents drift on 60/90/120/144Hz displays.
     if (now + std::chrono::nanoseconds(PSP_JITTER_NS) < g_next_tick_time) {
         present_cached_frame();
         if (callDtNs >= 0 && callDtNs < 4000000LL) {
@@ -1211,6 +1238,7 @@ RETRO_JNI(void, onDrawFrame)(JNIEnv*, jobject) {
     }
 
     g_presented_this_call = false;
+    g_run_audio_frames.store(0, std::memory_order_relaxed);
     auto runStart = std::chrono::steady_clock::now();
     glBindFramebuffer(GL_FRAMEBUFFER, g_fbo);
     p_retro_run();
@@ -1220,27 +1248,37 @@ RETRO_JNI(void, onDrawFrame)(JNIEnv*, jobject) {
         present_cached_frame();
     }
 
-    // Advance absolute 1.00x deadline and clamp if lagged > 2 ticks (prevents catch-up fast-forward burst)
-    g_next_tick_time += std::chrono::nanoseconds(tickNs);
+    // Derive exact simulated real-world duration from PCM audio frames emitted during retro_run().
+    // - If core emits 1 VBlank (~735 samples @ 44.1 kHz): stepNs = ~16.67 ms (exact 1.00x, 30 unique FPS).
+    // - If core emits 1 native 30 FPS frame (~1471 samples @ 44.1 kHz): stepNs = ~33.36 ms (prevents 2x!).
+    int64_t stepNs = g_emu_tick_ns.load(std::memory_order_relaxed);
+    int64_t emittedAudio = g_run_audio_frames.load(std::memory_order_relaxed);
+    int32_t inRate = g_audio_in_rate.load(std::memory_order_relaxed);
+    if (emittedAudio >= 64 && inRate >= 16000) {
+        int64_t audioNs = (emittedAudio * 1000000000LL) / (int64_t)inRate;
+        stepNs = std::min(PSP_MAX_STEP_NS, std::max(PSP_MIN_STEP_NS, audioNs));
+    }
+
+    // Advance absolute 1.00x deadline and clamp if lagged > 2 native frames (no fast-forward burst)
+    g_next_tick_time += std::chrono::nanoseconds(stepNs);
     if (runEnd > g_next_tick_time + std::chrono::nanoseconds(PSP_MAX_LAG_NS)) {
         g_next_tick_time = runEnd;
     }
 
-    // Adaptive crowded-scene auto frameskip governor (1.5s cooldown so PPSSPP never thrashes)
+    // Adaptive auto frameskip governor (only active when user explicitly turns Auto on; tuned for 30 FPS budget)
     double runMs = std::chrono::duration<double, std::milli>(runEnd - runStart).count();
     if (runMs > 0.5 && runMs < 150.0) {
         g_run_ms_ema = g_run_ms_ema * 0.85 + runMs * 0.15;
     }
     int64_t sinceGovMs = std::chrono::duration_cast<std::chrono::milliseconds>(runEnd - g_last_gov_change).count();
-    if (sinceGovMs >= 1500 && g_base_auto_fs.load(std::memory_order_relaxed)) {
-        int floorFs = std::max(1, g_base_frameskip.load(std::memory_order_relaxed));
+    if (sinceGovMs >= 2000 && g_base_auto_fs.load(std::memory_order_relaxed)) {
         int nextFs = g_gov_frameskip;
-        if (g_run_ms_ema > 17.5 && g_gov_frameskip < 3) nextFs = g_gov_frameskip + 1;
-        else if (g_run_ms_ema < 11.0 && g_gov_frameskip > floorFs) nextFs = g_gov_frameskip - 1;
+        if (g_run_ms_ema > 28.0 && g_gov_frameskip < 2) nextFs = g_gov_frameskip + 1;
+        else if (g_run_ms_ema < 18.0 && g_gov_frameskip > 0) nextFs = g_gov_frameskip - 1;
         if (nextFs != g_gov_frameskip) {
             std::lock_guard<std::mutex> lock(g_mutex);
             g_gov_frameskip = nextFs;
-            set_core_var_resolved_locked("ppsspp_frameskip", std::to_string(nextFs));
+            set_core_var_resolved_locked("ppsspp_frameskip", nextFs == 0 ? "off" : std::to_string(nextFs));
             g_last_gov_change = runEnd;
             LOGI("Crowd governor adjusted frameskip=%d (ema=%.1fms)", nextFs, g_run_ms_ema);
         }

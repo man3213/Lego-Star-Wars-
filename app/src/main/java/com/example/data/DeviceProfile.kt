@@ -39,7 +39,7 @@ data class DeviceHardwareProfile(
             DeviceTier.LOW -> current.copy(
                 resolution = "480x272",
                 frameskip = "auto",
-                targetFps = 0,
+                targetFps = GraphicsSettings.NATIVE_SYSTEM_FPS,
                 renderingMode = "Skip buffer effects",
                 linearFilter = false,
                 hardwareTransform = true,
@@ -52,9 +52,9 @@ data class DeviceHardwareProfile(
                 showFps = false
             )
             DeviceTier.BALANCED -> current.copy(
-                resolution = "480x272", // 1x native with crisp bilinear locked strictly to 1.00x PSP speed
-                frameskip = "auto",
-                targetFps = 0,
+                resolution = "480x272", // 1x native locked to LEGO Star Wars III native 30 FPS (1.00x speed)
+                frameskip = "0",
+                targetFps = GraphicsSettings.NATIVE_SYSTEM_FPS,
                 renderingMode = "Buffered rendering",
                 linearFilter = true,
                 hardwareTransform = true,
@@ -68,8 +68,8 @@ data class DeviceHardwareProfile(
             )
             DeviceTier.HIGH -> current.copy(
                 resolution = "960x544",
-                frameskip = "auto",
-                targetFps = 0,
+                frameskip = "0",
+                targetFps = GraphicsSettings.NATIVE_SYSTEM_FPS,
                 renderingMode = "Buffered rendering",
                 linearFilter = true,
                 hardwareTransform = true,

@@ -132,9 +132,9 @@ fun InGameMenuDialog(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            StatusPill(label = "1.00× LOCK", color = YodaEmerald)
+                            StatusPill(label = "30 FPS • 1.00×", color = YodaEmerald)
                             Text(
-                                text = "60 Hz layar • Audio Low-Delay",
+                                text = "Asli game PSP • Audio Low-Delay",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = HoloTextSecondary,
                                 maxLines = 1,

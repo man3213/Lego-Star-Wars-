@@ -7,7 +7,7 @@ Port khusus **LEGO Star Wars III: The Clone Wars (PSP)** berbasis **Jetpack Comp
 
 ## Fitur Utama
 - **Kunci Khusus LEGO Star Wars III** — Memvalidasi header asli `UMD_DATA.BIN` / `PARAM.SFO` di file `.iso`, `.cso`, maupun `.pbp` (`ULUS-10531` / `ULES-01446`) dan otomatis memblokir game lain.
-- **Kecepatan Terkunci 1.00× & Audio Anti-Gremesek** — Pacing presisi 59.940 Hz dengan sinkronisasi clock dinamis serta *ring buffer* AAudio + linear resampler bebas drift dan *crossfade* 4 ms untuk suara jernih minim delay.
+- **FPS Sistem 30 FPS Asli & Audio Anti-Gremesek** — Disesuaikan dengan framerate asli **LEGO Star Wars III PSP (29.970 FPS / 30 FPS)** serta pacing berbasis jumlah sampel audio PCM agar pergerakan selalu normal 1.00× (tidak 2×) dan suara jernih minim delay.
 - **Kontrol Sentuh Clone Wars & Gamepad Lengkap** — Overlay *frosted-glass* cyan transparan, D-Pad 8 arah, trigger `L`/`R`, deteksi Bluetooth/USB Gamepad real-time, Live Gamepad Tester (termasuk bar L2/R2 & radar analog), slider transparansi/ukuran, dan fitur reset.
 - **Custom Driver & Save Data Manager** — Info kompatibilitas GPU, pengelolaan save data `ULUS-10531` / `ULES-01446`, dan profil otomatis per perangkat.
 

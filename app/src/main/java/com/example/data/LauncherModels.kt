@@ -25,8 +25,8 @@ private val Context.dataStore by preferencesDataStore("lego_starwars3_psp_prefs"
 
 data class GraphicsSettings(
     val resolution: String = "480x272", // Default 1x smooth + bisa dinaikkan ke 2x HD / 3x FHD di tab Grafik
-    val frameskip: String = "auto",     // "auto" (kunci asli 1.0x speed PSP)
-    val targetFps: Int = 0,             // Selalu 0 (Auto - kunci 1.0x PSP agar tidak ngebut/lambat)
+    val frameskip: String = "0",        // "0" (Off) agar pergerakan 30 FPS asli mulus & tidak terasa 2x
+    val targetFps: Int = NATIVE_SYSTEM_FPS, // 30 FPS asli LEGO Star Wars III PSP (29.970 Hz)
     val aspectMode: Int = 0,            // 0=16:9 PSP, 1=4:3, 2=Full
     val renderingMode: String = "Buffered rendering",
     val linearFilter: Boolean = true,
@@ -45,6 +45,7 @@ data class GraphicsSettings(
     val hapticFeedback: Boolean = true
 ) {
     companion object {
+        const val NATIVE_SYSTEM_FPS = 30 // Verified native FPS for LEGO Star Wars III: The Clone Wars (PSP)
         const val DEFAULT_DRIVER_NAME = "System GPU (Default)"
         private const val LEGACY_MALI_DEFAULT = "System Mali-G57 (Default)"
 
@@ -159,14 +160,28 @@ class LauncherRepository(private val context: Context) {
         val PAD_OPACITY = floatPreferencesKey("pad_opacity")
         val PAD_SCALE = floatPreferencesKey("pad_scale")
         val HAPTIC = booleanPreferencesKey("haptic_feedback")
+        val FPS_30_MIGRATED = booleanPreferencesKey("fps_30_native_v1")
         fun lastPlayedKey(name: String) = longPreferencesKey("last_played_${name.hashCode()}")
     }
 
     val settingsFlow: Flow<GraphicsSettings> = context.dataStore.data.map { prefs ->
+        val migrated = prefs[Keys.FPS_30_MIGRATED] == true
+        val rawFrameskip = prefs[Keys.FRAMESKIP]
+        val resolvedFrameskip = if (!migrated && (rawFrameskip == null || rawFrameskip == "auto")) {
+            "0"
+        } else {
+            rawFrameskip ?: "0"
+        }
+        val rawTargetFps = prefs[Keys.TARGET_FPS]
+        val resolvedTargetFps = if (!migrated || (rawTargetFps != 0 && rawTargetFps != 30)) {
+            GraphicsSettings.NATIVE_SYSTEM_FPS
+        } else {
+            rawTargetFps
+        }
         GraphicsSettings(
             resolution = prefs[Keys.RESOLUTION] ?: "480x272",
-            frameskip = prefs[Keys.FRAMESKIP] ?: "auto",
-            targetFps = 0,
+            frameskip = resolvedFrameskip,
+            targetFps = resolvedTargetFps,
             aspectMode = prefs[Keys.ASPECT] ?: 0,
             renderingMode = prefs[Keys.RENDERING_MODE] ?: "Buffered rendering",
             linearFilter = prefs[Keys.FILTER] ?: true,
@@ -187,10 +202,12 @@ class LauncherRepository(private val context: Context) {
     }
 
     suspend fun saveSettings(s: GraphicsSettings) {
+        val safeTargetFps = if (s.targetFps == 0 || s.targetFps == 30) s.targetFps else GraphicsSettings.NATIVE_SYSTEM_FPS
         context.dataStore.edit { p ->
             p[Keys.RESOLUTION] = s.resolution
             p[Keys.FRAMESKIP] = s.frameskip
-            p[Keys.TARGET_FPS] = 0
+            p[Keys.TARGET_FPS] = safeTargetFps
+            p[Keys.FPS_30_MIGRATED] = true
             p[Keys.ASPECT] = s.aspectMode
             p[Keys.RENDERING_MODE] = s.renderingMode
             p[Keys.FILTER] = s.linearFilter
