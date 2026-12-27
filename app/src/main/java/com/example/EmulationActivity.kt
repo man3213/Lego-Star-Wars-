@@ -218,6 +218,7 @@ class EmulationActivity : ComponentActivity() {
                 LibretroNative.setCoreVar("ppsspp_force_max_fps", "disabled")
                 LibretroNative.setCoreVar("ppsspp_frame_duplication", "disabled")
                 LibretroNative.setCoreVar("ppsspp_disable_range_culling", "disabled")
+                LibretroNative.setCoreVar("ppsspp_inflight_frames", "up to 1")
                 LibretroNative.setCoreVar("ppsspp_audio_latency", "low")
                 LibretroNative.setCoreVar(
                     "ppsspp_rendering_mode",
